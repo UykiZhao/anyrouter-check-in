@@ -1,7 +1,9 @@
 name: AnyRouter 自动签到
 on:
   schedule:
-    - cron: '0 5 * * *'
+    # 凤凰城 22:00 对应次日北京时间 13:00，全年不随美国夏令时改变。
+    - cron: '0 22 * * *'
+      timezone: 'America/Phoenix'
   workflow_dispatch:
     inputs:
       debug:

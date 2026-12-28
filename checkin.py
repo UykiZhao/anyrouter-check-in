@@ -567,6 +567,13 @@ async def main():
 
 	print(f'[INFO] Found {len(accounts)} account configurations')
 
+	expected_count = os.getenv('CHECKIN_EXPECTED_ACCOUNTS')
+	if expected_count and str(len(accounts)) != expected_count:
+		error_msg = f'[FAILED] Expected {expected_count} accounts, found {len(accounts)}'
+		print(error_msg)
+		notify.push_message('AnyRouter Check-in Alert', error_msg, msg_type='text')
+		sys.exit(1)
+
 	last_balance_hash = load_balance_hash()
 
 	success_count = 0
@@ -711,7 +718,9 @@ async def main():
 	else:
 		print('[INFO] All accounts successful and no balance changes detected, notification skipped')
 
-	sys.exit(0 if success_count > 0 else 1)
+	# 每小时重试的工作流需要全部成功。未指定账号数时保留原有退出状态。
+	required_successes = total_count if expected_count else 1
+	sys.exit(0 if success_count >= required_successes else 1)
 
 
 def run_main():

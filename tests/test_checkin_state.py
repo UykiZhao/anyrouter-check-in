@@ -1,10 +1,49 @@
+import asyncio
 import sys
 from pathlib import Path
+
+import pytest
 
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
+import checkin
 from checkin import generate_balance_hash
+from utils.config import AccountConfig
+from utils.newapi import CheckinResult
+
+
+@pytest.mark.parametrize(
+	('states', 'exit_code', 'expected_message'),
+	[
+		(['awarded'] * 4, 0, 'Success: 4/4'),
+		(['already_checked'] * 3 + ['confirmed'], 0, 'Success: 4/4'),
+		(['already_checked'] * 4, 0, None),
+		(['awarded'] * 3 + ['failed'], 1, 'Failed: 1/4'),
+		(['awarded'] * 3, 1, 'Expected 4 accounts, found 3'),
+	],
+)
+def test_daily_completion_and_notification(monkeypatch, states, exit_code, expected_message):
+	accounts = [AccountConfig(cookies=None, name=f'account-{i}') for i in range(len(states))]
+	monkeypatch.setenv('CHECKIN_EXPECTED_ACCOUNTS', '4')
+	monkeypatch.setattr(checkin, 'load_accounts_config', lambda: accounts)
+	monkeypatch.setattr(checkin, 'load_balance_hash', lambda: None)
+	sent = []
+	monkeypatch.setattr(checkin.notify, 'push_message', lambda title, content, msg_type: sent.append(content))
+
+	async def fake_check_in_account(account, index, app_config):
+		result = CheckinResult(states[index], states[index])
+		return result.success, None, {'new_api_checkin': result}
+
+	monkeypatch.setattr(checkin, 'check_in_account', fake_check_in_account)
+	with pytest.raises(SystemExit) as exc_info:
+		asyncio.run(checkin.main())
+	assert exc_info.value.code == exit_code
+	if expected_message is None:
+		assert not sent
+	else:
+		assert len(sent) == 1
+		assert expected_message in sent[0]
 
 
 def test_balance_hash_changes_when_quota_changes():
